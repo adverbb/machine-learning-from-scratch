@@ -240,6 +240,9 @@ print(w, b, loss)</pre>
 
 <style>
 #next{grid-template-columns:minmax(0,1fr)}
+.score{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between;background:var(--tint);border-radius:14px;padding:18px}
+.score p{font-weight:700;font-size:20px}
+.score button{background:var(--bg);color:var(--ink);border:1.5px solid var(--line)}
 #path{list-style:none;margin:0;padding:0}
 #path li{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:4px 32px;padding:16px 0;border-top:1px solid var(--line)}
 #path a{font-weight:700;font-size:19px}
@@ -249,8 +252,10 @@ footer a{color:#fff}footer p{max-width:78ch}
 @media(max-width:640px){#path li{grid-template-columns:minmax(0,1fr)}}
 </style>
 <section id="next">
+  <div class="score"><p id="score" role="status"></p><button id="again">Clear my guesses</button></div>
   <h2>Where to go next, in order</h2>
   <ul id="path">
+    <li><a href="https://adverbb.github.io/machine-learning-from-scratch/digits/">Digit reader</a><p>Draw a number and watch a trained network read it, neuron by neuron.</p></li>
     <li><a href="https://playground.tensorflow.org">TensorFlow Playground</a><p>Lesson five with more layers, more shapes and more settings.</p></li>
     <li><a href="https://www.3blue1brown.com/topics/neural-networks">3Blue1Brown: Neural networks</a><p>Videos that build the picture behind backpropagation.</p></li>
     <li><a href="https://github.com/karpathy/micrograd">micrograd</a><p>Build lesson four into a working engine in about 150 lines of Python.</p></li>
@@ -284,7 +289,21 @@ const why = {
 };
 let saved = {};
 try { saved = JSON.parse(localStorage.getItem('ml-guesses')) || {}; } catch {}
-document.querySelectorAll('.ask').forEach(box => {
+const store = () => { try { localStorage.setItem('ml-guesses', JSON.stringify(saved)); } catch {} };
+const asks = [...document.querySelectorAll('.ask')];
+function tally() {
+  const done = asks.filter(b => b.dataset.q in saved), right = done.filter(b => saved[b.dataset.q] === +b.dataset.a).length;
+  $('score').textContent = !done.length ? 'No guesses yet. There’s one in every lesson.'
+    : done.length < asks.length ? `${right} of ${done.length} right so far. ${asks.length - done.length} to go.` : `You got ${right} of ${asks.length} guesses right.`;
+  $('again').hidden = !done.length;
+}
+$('again').onclick = () => {
+  saved = {}; store(); tally();
+  asks.forEach(b => { b.querySelectorAll('button').forEach(x => x.className = ''); b.querySelector('.fb').replaceChildren(); });
+  document.querySelectorAll('#nav a').forEach(a => a.classList.remove('done'));
+  $('knobs').scrollIntoView();
+};
+asks.forEach(box => {
   const q = box.dataset.q, a = +box.dataset.a, bs = [...box.querySelectorAll('button')], fb = box.querySelector('.fb');
   const show = i => {
     bs.forEach((b, j) => { b.className = j === a ? 'yes' : j === i ? 'no' : ''; });
@@ -292,9 +311,10 @@ document.querySelectorAll('.ask').forEach(box => {
     fb.classList.toggle('bad', i !== a); fb.replaceChildren(verdict, ' ' + why[q]);
     document.querySelector(`#nav a[href="#${q}"]`).classList.add('done');
   };
-  bs.forEach((b, i) => b.onclick = () => { show(i); saved[q] = i; try { localStorage.setItem('ml-guesses', JSON.stringify(saved)); } catch {} });
+  bs.forEach((b, i) => b.onclick = () => { show(i); if (!(q in saved)) { saved[q] = i; store(); } tally(); });   // the first guess is the one that counts
   if (Number.isInteger(saved[q]) && bs[saved[q]]) show(saved[q]);
 });
+tally();
 
 // ---------- plotting ----------
 function fit(c) {

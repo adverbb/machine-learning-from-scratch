@@ -6,6 +6,15 @@ Draw a digit and watch a small neural network read it.
 
 ![Drawing a digit and watching the network read it](images/demo.png)
 
+## What you can do
+
+- Draw a digit and see which neurons fire
+- Test it on your own handwriting, 0 to 9
+- Tap a neuron to see which digits it votes for
+- Replay the training, from random guesses to 97.3%
+
+## Details
+
 - **Network:** 784 pixels → 32 hidden neurons (ReLU) → 10 outputs (softmax)
 - **Training:** plain numpy in `train.py`, with backprop written by hand
 - **Test accuracy:** 97.3% on the 10,000 MNIST test digits
