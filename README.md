@@ -4,6 +4,8 @@ Seven short lessons on how machine learning works, starting from a straight line
 
 ![The first lesson: fit a line by turning two knobs](images/home.png)
 
+**[Open the lessons](https://adverbb.github.io/machine-learning-from-scratch/)** · **[Try the digit reader](https://adverbb.github.io/machine-learning-from-scratch/digits/)**
+
 ## Lessons
 
 1. **Knobs:** a model is a function with settings you can turn
@@ -28,6 +30,12 @@ Train a small network in the browser. Each dashed line is one neuron.
 A curve that hits every practice dot and misses the new ones.
 
 ![An overfitted curve](images/overfitting.png)
+
+## Digit reader
+
+Draw a number and watch a small neural network read it. It was trained in plain numpy and gets 97.3% of the MNIST test digits right. The code is in [`digits`](digits).
+
+[![Drawing a digit and watching the network read it](digits/images/demo.png)](https://adverbb.github.io/machine-learning-from-scratch/digits/)
 
 ## Run it
 

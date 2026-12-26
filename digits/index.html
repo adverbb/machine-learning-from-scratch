@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Digit network</title>
+<meta name="claude:search" content="Draw a digit from 0 to 9 and watch a small neural network read it live. Input pixels, 32 hidden neurons and 10 outputs light up with real activations, and a slider moves through training from random guesses to 97% accuracy. It also shows what each neuron looks for, how it works and where it fails. Clean white page with one orange-red accent. Also known as an MNIST handwritten digit visualizer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light;--ink:#17171a;--soft:#66666e;--line:#e6e6ea;--hot:#ff4d23}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#fff;color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1120px;margin:auto;padding:clamp(24px,4vw,56px) max(5vw,16px)}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0 0 clamp(20px,3vw,36px)}
+h2{font-size:18px;margin:0}
+p{margin:0}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>Draw a digit, see how it’s read</h1>
+
+<style>
+.stage{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,4vw,56px);align-items:stretch}
+#pad{display:block;width:100%;aspect-ratio:1;background:var(--hot);border-radius:20px;touch-action:none;cursor:crosshair}
+.row{display:flex;gap:10px;margin-top:12px}
+button{font:500 16px Figtree,system-ui,sans-serif;color:var(--ink);background:#f3f3f5;border:0;border-radius:12px;min-height:44px;padding:0 18px;cursor:pointer}
+button:hover{background:#e9e9ed}
+.row button{flex:1}
+.net{position:relative;min-height:380px}
+#net{position:absolute;inset:0;width:100%;height:100%}
+@media(max-width:640px){.stage{grid-template-columns:minmax(0,1fr)}#pad{width:min(100%,320px);margin:auto}.row{max-width:320px;margin-inline:auto}}
+</style>
+<section class="stage">
+  <div>
+    <canvas id="pad" role="img" aria-label="Drawing pad. Draw a digit from 0 to 9 with a mouse, finger or pen."></canvas>
+    <div class="row"><button id="clear">Clear</button><button id="example">Example</button></div>
+  </div>
+  <div class="net"><canvas id="net" role="img" aria-label="The network: 784 pixels, 32 hidden neurons and 10 digit outputs"></canvas></div>
+</section>
+<p id="say" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></p>
+
+<style>
+.train{margin-top:clamp(28px,4vw,48px);padding-top:clamp(20px,3vw,32px);border-top:1px solid var(--line);display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px 24px;align-items:center}
+.train p{color:var(--soft)}
+.train strong{color:var(--ink);font-size:28px;line-height:1;font-variant-numeric:tabular-nums}
+.acc{text-align:right;min-width:8.5em}
+#snap{appearance:none;width:100%;height:44px;margin:0;background:none;cursor:pointer}
+#snap::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--hot) var(--f,100%),var(--line) var(--f,100%))}
+#snap::-moz-range-track{height:6px;border-radius:3px;background:linear-gradient(90deg,var(--hot) var(--f,100%),var(--line) var(--f,100%))}
+#snap::-webkit-slider-thumb{appearance:none;width:26px;height:26px;margin-top:-10px;border-radius:50%;background:var(--ink)}
+#snap::-moz-range-thumb{width:26px;height:26px;border:0;border-radius:50%;background:var(--ink)}
+@media(max-width:640px){.train{grid-template-columns:minmax(0,1fr) auto}#snap{grid-column:1/-1;grid-row:2}}
+</style>
+<section class="train">
+  <div><h2><label for="snap">Training</label></h2><p id="seen"></p></div>
+  <input id="snap" type="range" min="0" max="9" step="1" value="9">
+  <p class="acc"><strong id="acc"></strong><br>test accuracy</p>
+</section>
+
+<style>
+.part{margin-top:clamp(48px,7vw,88px);display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(20px,4vw,56px);align-items:start}
+.part h2{font-size:clamp(26px,3.4vw,34px);line-height:1.1;letter-spacing:-.02em;margin-bottom:14px}
+.part p{max-width:56ch}.part p+p{margin-top:12px}
+#maps{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px}
+#maps canvas{display:block;width:100%;aspect-ratio:1;border-radius:6px;background:#f3f3f5}
+#maps div{border-radius:9px;outline:3px solid transparent;outline-offset:1px}
+#maps .top{outline-color:var(--ink)}
+.bars{display:grid;gap:8px}
+.bars div{display:grid;grid-template-columns:1.2em minmax(0,1fr) 3.4em;gap:10px;align-items:center;font-variant-numeric:tabular-nums}
+.bars i{display:block;height:20px;border-radius:5px;background:var(--ink)}
+.bars .low i{background:var(--hot)}
+.bars b{font-size:18px}.bars span{text-align:right}
+.steps{margin:0;padding-left:1.2em;display:grid;gap:12px}
+@media(max-width:640px){.part{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="part">
+  <div>
+    <h2>What each neuron looks for</h2>
+    <p>These are the 32 neurons in the middle. Orange is where a neuron wants ink. Dark is where it doesn’t. Nobody designed these patterns. They came out of training. The blank one died along the way: it stopped firing, so it stopped learning.</p>
+    <p>The outlined ones are firing hardest for your digit. Move the training slider to 0 and they turn to static.</p>
+  </div>
+  <div id="maps" role="img" aria-label="Weight pictures for the 32 hidden neurons"></div>
+</section>
+<section class="part">
+  <div>
+    <h2>How it works</h2>
+    <p>The whole network is 25,450 numbers. Training is the search for good ones.</p>
+  </div>
+  <ol class="steps">
+    <li><b>Shrink.</b> Your drawing becomes 28 × 28 pixels, which is 784 numbers.</li>
+    <li><b>Match.</b> Each neuron multiplies every pixel by a weight and adds them up. A negative total becomes 0.</li>
+    <li><b>Vote.</b> The active neurons push each digit’s score up or down. The highest score wins.</li>
+    <li><b>Learn.</b> In training, each wrong guess sends blame backward and nudges every weight.</li>
+  </ol>
+</section>
+<section class="part">
+  <div>
+    <h2>It gets 271 of 10,000 wrong</h2>
+    <p>It’s best at 1 and worst at 9. Its most common mistake is reading a 9 as a 4, which it did 18 times.</p>
+    <p>It also can’t say “I don’t know.” Draw a face and it will still pick a digit.</p>
+  </div>
+  <div class="bars" id="bars" role="img" aria-label="Share of test digits read correctly, for each digit from 0 to 9"></div>
+</section>
+<p style="margin-top:clamp(48px,7vw,88px);padding-top:24px;border-top:1px solid var(--line);color:var(--soft)"><a href="https://github.com/adverbb/machine-learning-from-scratch/tree/main/digits" style="color:var(--ink);font-weight:500">Code on GitHub</a>. Trained in plain numpy on MNIST. Built with help from Claude.</p>
+</main>
+
+<script src="weights.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const HOT = '#ff4d23', INK = '#17171a', SOFT = '#66666e', LINE = '#e6e6ea';
+const H = NET.hidden, still = matchMedia('(prefers-reduced-motion:reduce)');
+const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+// Weights were saved as 8-bit numbers. Multiply by k to get the real values back.
+const unpack = ({k, d}) => Float32Array.from(new Int8Array(bytes(d).buffer), v => v * k);
+const nets = NET.snaps.map(s => ({...s, p: s.p.map(unpack)}));
+
+// ---------- the neural network ----------
+function predict(x, [W1, b1, W2, b2]) {
+  const h = new Float32Array(H), score = new Float32Array(10);
+  for (let j = 0; j < H; j++) {
+    let z = b1[j];
+    for (let i = 0; i < 784; i++) z += x[i] * W1[i * H + j];
+    h[j] = Math.max(0, z);                       // ReLU
+  }
+  for (let d = 0; d < 10; d++) {
+    score[d] = b2[d];
+    for (let j = 0; j < H; j++) score[d] += h[j] * W2[j * 10 + d];
+  }
+  const top = Math.max(...score), e = score.map(s => Math.exp(s - top));
+  const sum = e.reduce((a, b) => a + b);
+  return {h, prob: e.map(v => v / sum)};         // softmax
+}
+
+// ---------- drawing -> 28x28 pixels, centred the way MNIST digits are ----------
+const small = document.createElement('canvas'); small.width = small.height = 112;
+const sc = small.getContext('2d', {willReadFrequently: true});
+function raster(strokes, scale, dx, dy) {
+  sc.setTransform(1, 0, 0, 1, 0, 0); sc.clearRect(0, 0, 112, 112);
+  sc.setTransform(4, 0, 0, 4, 0, 0);
+  sc.lineCap = sc.lineJoin = 'round'; sc.lineWidth = 2.6; sc.strokeStyle = '#fff';
+  for (const s of strokes) {
+    sc.beginPath();
+    s.forEach(([x, y], i) => sc[i ? 'lineTo' : 'moveTo'](x * scale + dx, y * scale + dy));
+    if (s.length === 1) sc.lineTo(s[0][0] * scale + dx + .01, s[0][1] * scale + dy);
+    sc.stroke();
+  }
+  const a = sc.getImageData(0, 0, 112, 112).data, out = new Float32Array(784);
+  for (let y = 0; y < 112; y++) for (let x = 0; x < 112; x++)
+    out[(y >> 2) * 28 + (x >> 2)] += a[(y * 112 + x) * 4 + 3] / 4080;
+  return out;
+}
+function toPixels(strokes) {
+  const pts = strokes.flat(), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const scale = 17.4 / Math.max(x1 - x0, y1 - y0, .12);
+  let dx = 14 - (x0 + x1) / 2 * scale, dy = 14 - (y0 + y1) / 2 * scale;
+  const a = raster(strokes, scale, dx, dy);
+  let m = 0, mx = 0, my = 0;                     // move the centre of mass to the middle
+  a.forEach((v, i) => { m += v; mx += v * (i % 28 + .5); my += v * ((i / 28 | 0) + .5); });
+  return raster(strokes, scale, dx + 14 - mx / m, dy + 14 - my / m);
+}
+
+// ---------- state ----------
+let strokes = [], sample = 2, snap = nets.length - 1, live = null;
+let x = new Float32Array(784), res, shown = {h: new Float32Array(H), prob: new Float32Array(10)}, raf = 0;
+const empty = () => sample === null && !strokes.length;
+
+function update() {
+  x = sample !== null ? Float32Array.from(bytes(NET.samples[sample]), v => v / 255)
+    : strokes.length ? toPixels(strokes) : new Float32Array(784);
+  res = empty() ? {h: new Float32Array(H), prob: new Float32Array(10)} : predict(x, nets[snap].p);
+  const n = nets[snap];
+  $('acc').textContent = (n.acc * 100).toFixed(1) + '%';
+  $('seen').textContent = n.step ? (n.step * 64).toLocaleString('en-US') + ' examples seen' : 'Untrained';
+  $('snap').value = snap;
+  $('snap').style.setProperty('--f', snap / (nets.length - 1) * 100 + '%');
+  $('snap').setAttribute('aria-valuetext', $('seen').textContent + ', ' + $('acc').textContent + ' accuracy');
+  drawPad(); drawMaps();
+  cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
+}
+function tick() {                                // ease what is shown toward the real values
+  let far = 0;
+  for (const k of ['h', 'prob']) for (let i = 0; i < shown[k].length; i++) {
+    const gap = res[k][i] - shown[k][i];
+    shown[k][i] += still.matches ? gap : gap * .22;
+    far = Math.max(far, Math.abs(gap));
+  }
+  if (far < .004) { shown.h.set(res.h); shown.prob.set(res.prob); }
+  drawNet();
+  if (far >= .004) raf = requestAnimationFrame(tick);
+}
+function announce() {
+  const g = res.prob.indexOf(Math.max(...res.prob));
+  $('say').textContent = empty() ? 'Pad is empty' : `The network says ${g}, ${Math.round(res.prob[g] * 100)}% sure`;
+}
+
+// ---------- drawing on screen ----------
+function fit(c) {
+  const r = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
+  if (c.width !== Math.round(w * r) || c.height !== Math.round(h * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); }
+  const g = c.getContext('2d'); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  return [g, w, h];
+}
+const tile = document.createElement('canvas'); tile.width = tile.height = 28;
+function pixels(rgb) {
+  const t = tile.getContext('2d'), im = t.createImageData(28, 28);
+  x.forEach((v, i) => im.data.set([...rgb, v * 255], i * 4));
+  t.putImageData(im, 0, 0);
+}
+function drawPad() {
+  const [g, w] = fit($('pad'));
+  if (sample !== null) {
+    pixels([255, 255, 255]);
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(tile, 0, 0, w, w);
+  }
+  g.lineCap = g.lineJoin = 'round'; g.lineWidth = w * .075; g.strokeStyle = '#fff';
+  for (const s of strokes) {
+    g.beginPath();
+    s.forEach(([a, b], i) => g[i ? 'lineTo' : 'moveTo'](a * w, b * w));
+    if (s.length === 1) g.lineTo(s[0][0] * w + .01, s[0][1] * w);
+    g.stroke();
+  }
+  if (empty()) {
+    g.fillStyle = INK; g.textAlign = 'center'; g.font = '500 20px Figtree,system-ui,sans-serif';
+    g.fillText('Draw 0 to 9 here', w / 2, w / 2 + 7);
+  }
+}
+function drawNet() {
+  const [g, w, h] = fit($('net')), W2 = nets[snap].p[2], {h: act, prob} = shown;
+  const top = 34, body = h - top - 8, side = Math.min(w * .22, 130), midY = top + body / 2;
+  const hx = [w * .42, w * .42 + Math.min(34, w * .075)], ox = w * .7, r = Math.min(body / 38, 9);
+  const hp = j => [hx[j % 2], top + body * (j + .5) / H], op = d => top + body * (d + .5) / 10;
+  const big = Math.max(1, ...act), best = empty() ? -1 : prob.indexOf(Math.max(...prob));
+
+  g.font = '14px Figtree,system-ui,sans-serif'; g.fillStyle = SOFT; g.textBaseline = 'alphabetic';
+  g.textAlign = 'left'; g.fillText('Pixels', 0, 16);
+  g.textAlign = 'center'; g.fillText('Neurons', (hx[0] + hx[1]) / 2, 16);
+  g.textAlign = 'left'; g.fillText('Guess', ox - 5, 16);
+
+  // pixels -> neurons: darker line = that neuron is firing harder
+  for (let j = 0; j < H; j++) {
+    const [a, b] = hp(j);
+    g.strokeStyle = INK; g.globalAlpha = .05 + .3 * act[j] / big; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(side, midY); g.bezierCurveTo((side + a) / 2, midY, (side + a) / 2, b, a, b); g.stroke();
+  }
+  // neurons -> digits: only pushes toward a digit, sized by activation x weight
+  let most = 1;
+  for (let j = 0; j < H; j++) for (let d = 0; d < 10; d++) most = Math.max(most, act[j] * W2[j * 10 + d]);
+  for (let j = 0; j < H; j++) for (let d = 0; d < 10; d++) {
+    const push = act[j] * W2[j * 10 + d] / most;
+    if (push < .08) continue;
+    const [a, b] = hp(j), c = op(d), on = d === best;
+    g.strokeStyle = on ? HOT : INK; g.globalAlpha = on ? .25 + .75 * push : .16 * push; g.lineWidth = on ? .8 + 2.6 * push : 1;
+    g.beginPath(); g.moveTo(a, b); g.bezierCurveTo((a + ox) / 2, b, (a + ox) / 2, c, ox - 10, c); g.stroke();
+  }
+  g.globalAlpha = 1;
+
+  // what the network actually receives
+  g.fillStyle = '#f3f3f5'; g.fillRect(0, midY - side / 2, side, side);
+  pixels([23, 23, 26]); g.imageSmoothingEnabled = false; g.drawImage(tile, 0, midY - side / 2, side, side);
+
+  for (let j = 0; j < H; j++) {
+    const [a, b] = hp(j);
+    g.beginPath(); g.arc(a, b, r, 0, 7); g.fillStyle = '#fff'; g.fill();
+    g.globalAlpha = act[j] / big; g.fillStyle = INK; g.fill(); g.globalAlpha = 1;
+    g.strokeStyle = act[j] > .02 ? INK : '#c9c9d0'; g.lineWidth = 1.2; g.stroke();
+  }
+  const bx = ox + 24, bw = Math.max(20, w - bx - 48);
+  g.textBaseline = 'middle';
+  for (let d = 0; d < 10; d++) {
+    const y = op(d), on = d === best;
+    g.textAlign = 'left'; g.fillStyle = on ? INK : SOFT;
+    g.font = (on ? '700 24px' : '500 17px') + ' Figtree,system-ui,sans-serif'; g.fillText(d, ox - 4, y + 1);
+    g.fillStyle = LINE; g.beginPath(); g.roundRect(bx, y - 4, bw, 8, 4); g.fill();
+    const f = bw * prob[d];
+    if (f > .5) { g.fillStyle = on ? HOT : '#a9a9b2'; g.beginPath(); g.roundRect(bx, y - 4, Math.max(f, 4), 8, 4); g.fill(); }
+    if (!empty() && (on || prob[d] >= .01)) {
+      g.textAlign = 'right'; g.fillStyle = on ? INK : SOFT; g.font = (on ? '700' : '400') + ' 14px Figtree,system-ui,sans-serif';
+      g.fillText(Math.round(prob[d] * 100) + '%', w, y + 1);
+    }
+  }
+}
+
+// ---------- neuron pictures and per-digit results ----------
+$('maps').innerHTML = '<div><canvas width="28" height="28"></canvas></div>'.repeat(H);
+const cells = [...$('maps').children];
+let mapped = -1;
+function drawMaps() {
+  if (mapped !== snap) {
+    mapped = snap;
+    const W1 = nets[snap].p[0];
+    cells.forEach((c, j) => {
+      const t = c.firstChild.getContext('2d'), im = t.createImageData(28, 28);
+      let m = 0; for (let i = 0; i < 784; i++) m = Math.max(m, Math.abs(W1[i * H + j]));
+      for (let i = 0; i < 784; i++) { const v = W1[i * H + j] / m; im.data.set([...(v > 0 ? [255, 77, 35] : [23, 23, 26]), Math.min(1, Math.abs(v) * 1.6) * 255], i * 4); }
+      t.putImageData(im, 0, 0);
+    });
+  }
+  const cut = Math.max(.01, [...res.h].sort((a, b) => b - a)[4]);
+  cells.forEach((c, j) => c.classList.toggle('top', res.h[j] >= cut));
+}
+// measured on the 10,000 MNIST test digits; bars start at 0
+const RIGHT = [98.5, 99.0, 96.9, 97.2, 97.9, 96.3, 97.5, 97.4, 96.3, 95.6];
+$('bars').innerHTML = RIGHT.map((v, d) => `<div class="${d === 9 ? 'low' : ''}"><b>${d}</b><i style="width:${v}%"></i><span>${v.toFixed(1)}%</span></div>`).join('');
+
+// ---------- controls ----------
+const pad = $('pad');
+const at = e => { const b = pad.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; };
+pad.onpointerdown = e => {
+  if (live || e.button) return;
+  pad.setPointerCapture(e.pointerId); sample = null; live = {id: e.pointerId, s: [at(e)]}; strokes.push(live.s); update();
+};
+pad.onpointermove = e => {
+  if (live?.id !== e.pointerId) return;
+  const more = e.getCoalescedEvents?.() || []; live.s.push(...(more.length ? more : [e]).map(at)); update();
+};
+pad.onpointerup = pad.onpointercancel = e => { if (live?.id === e.pointerId) { live = null; announce(); } };
+$('clear').onclick = () => { strokes = []; sample = null; update(); announce(); };
+let last = 2;
+$('example').onclick = () => { last = (last + 1) % 10; strokes = []; sample = last; update(); announce(); };
+$('snap').oninput = e => { snap = +e.target.value; update(); };
+
+const sizes = new ResizeObserver(() => { if (res) { drawPad(); drawNet(); } });
+sizes.observe(pad); sizes.observe($('net'));
+document.fonts?.ready.then(() => { if (res) { drawPad(); drawNet(); } });
+
+const hot = window.claude?.hot;                  // keep the drawing if the page updates
+hot?.snapshot?.(() => ({strokes, sample, snap}));
+const start = d => { if (d?.strokes) ({strokes, sample, snap} = d); update(); };
+hot?.ready ? hot.ready(start) : start(hot?.data);
+}
+</script>
+</body>
+</html>
